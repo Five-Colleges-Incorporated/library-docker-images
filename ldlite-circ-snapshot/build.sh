@@ -4,7 +4,7 @@ set -euo pipefail
 pyversion="$(cat .python-version)"
 
 if [[ ${1:-} == "--relock" ]]; then
-	git checkout requirements.lock && 0
+	git checkout requirements.lock || true
 	uv pip compile --python-version "$pyversion" --no-cache ./requirements.txt >requirements.lock
 	git --no-pager diff requirements.lock
 fi
