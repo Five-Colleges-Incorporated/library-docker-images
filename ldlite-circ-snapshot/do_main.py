@@ -31,7 +31,10 @@ def _create_spaces_client():
 
 
 def _snapshot_week_start() -> date:
-    today = datetime.now(UTC).date()
+    if len(ts := os.getenv("TODAY", "")) > 0:
+        today = date.fromisoformat(ts)
+    else:
+        today = datetime.now(UTC).date()
     return today - timedelta(days=today.weekday() + 7)
 
 
