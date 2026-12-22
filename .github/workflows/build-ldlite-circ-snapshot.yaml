@@ -1,0 +1,75 @@
+# yaml-language-server: $schema: https://raw.githubusercontent.com/SchemaStore/schemastore/refs/heads/master/src/schemas/json/github-workflow.json
+---
+name: "Ldlite Audit Circulation Snapshot"
+
+on:
+  workflow_dispatch:
+    inputs:
+      image-version:
+        description: "Version for image tag"
+        type: "string"
+        required: true
+
+env:
+  REGISTRY: ghcr.io
+  NAMESPACE: Five-Colleges-Incorporated
+  IMAGE_NAME: ldlite-circ-snapshot
+  IMAGE_TITLE: Ldlite Circ Snapshot
+  IMAGE_DESCRIPTION: 5C Build of snapshotting the audit circulation table
+
+jobs:
+  build-and-push-image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+      artifact-metadata: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=schedule,pattern={{date 'YYYYMMDD-hhmmss' tz='America/New_York'}}
+            type=raw,value=${{ steps.package_version.outputs.version }}
+            type=semver,pattern={{version}},value=${{ inputs.image-version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.image-version }}
+            type=semver,pattern={{major}},value=${{ inputs.image-version }}
+          labels: |
+            org.opencontainers.image.vendor=Five College Incorporated
+            org.opencontainers.image.authors=Katherine Bargar <kbargar@fivecolleges.edu>
+            org.opencontainers.image.title=${{ env.IMAGE_TITLE }}
+            org.opencontainers.image.description=${{ env.IMAGE_DESCRIPTION }}
+            org.opencontainers.image.url=http://github.com/${{ github.repository }}/${{ env.IMAGE_NAME }}
+            org.opencontainers.image.source=http://github.com/${{ github.repository }}/${{ env.IMAGE_NAME }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ inputs.image-version }}
+
+      - name: Build and push Docker image
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: ./${{ env.IMAGE_NAME }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Generate artifact attestation
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.NAMESPACE }}/${{ env.IMAGE_NAME}}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
